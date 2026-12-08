@@ -197,6 +197,7 @@ def solve_fracture_staggered(
                 maxits=maxiter_Elas,
                 verbose=0,
                 depth=4,
+                stopping_criterion="Moulinec-Suquet",
             )   
             jax.block_until_ready(epsilon)
 

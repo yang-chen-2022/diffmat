@@ -64,6 +64,7 @@ def compute_c(rho, mat, grid_spec):
         maxits=2000,
         verbose=1,
         depth=4,
+        stopping_criterion="Moulinec-Suquet",
     )
     
     sigma_bar = jnp.mean(sigma, axis=[1, 2, 3])

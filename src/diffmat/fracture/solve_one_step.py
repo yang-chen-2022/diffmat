@@ -219,6 +219,7 @@ def staggered_step(
         maxits=maxiter_Elas,
         verbose=verbose,
         depth=AA_depth,
+        stopping_criterion="Moulinec-Suquet",
     )
 
     return (
