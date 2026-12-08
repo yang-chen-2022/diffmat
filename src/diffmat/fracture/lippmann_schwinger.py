@@ -56,6 +56,7 @@ def solve(b_rhs, a, grid_spec, u_in=None, tol=1e-6, maxits=1000, verbose=0):
 
         # Compute new phase field with polarisation field
         u_new = jnp.real(sharded_ifft3(sharded_fft3(chi_k, grid_spec) / (a_ref - laplacian), grid_spec))
+        #u_new = jnp.real(jnp.fft.ifftn(jnp.fft.fftn(chi_k) / (a_ref - laplacian)))
 
         # Update the polarisation field
         chi_new = b_rhs - (a - a_ref) * u_new

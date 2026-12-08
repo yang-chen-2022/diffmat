@@ -141,7 +141,7 @@ solver_cfg = SolverConfig(
         maxiter_Elas=1000,
         maxiter_staggered=30,
         tol_PF=1e-5,
-        tol_Elas=1e-2,
+        tol_Elas=1e-4,
         tol_staggered=1e-3,
         AA_depth=4,
         verbose=0,
@@ -171,7 +171,7 @@ plt.grid(True, alpha=0.3)
 plt.savefig(f"{out_dir}/stress_strain_curve.png", dpi=160)
 plt.show()
 
-
+exit(0)
 
 #####
 #####
