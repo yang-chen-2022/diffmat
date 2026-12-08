@@ -31,6 +31,7 @@ os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 import jax
 import jax.numpy as jnp
 import numpy as np
+import matplotlib.pyplot as plt
 
 from diffmat.fracture.solve_one_step import MaterialParams, SolverConfig
 from diffmat.fracture.solver_jit import solve_loading_history
@@ -115,12 +116,48 @@ def initial_density(n, volume_fraction):
     return volume_fraction + amplitude * perturbation
 
 
-def optimize(objective, rho, volume_fraction, max_iter, move=0.1):
+def plot_iteration_results(rho, eps, sig, damage, iteration, out_dir):
+    """Plot microstructure, damage field, and stress-strain curve for an iteration."""
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4), layout="constrained")
+    
+    # Microstructure (density)
+    im1 = axes[0].imshow(rho[:, :, 0].T, origin="lower", vmin=0, vmax=1, cmap="gray")
+    axes[0].set_title(f"Microstructure (Iteration {iteration})")
+    axes[0].set_xlabel("x")
+    axes[0].set_ylabel("y")
+    fig.colorbar(im1, ax=axes[0], label="Density")
+    
+    # Damage field (last time step, xy plane, z=0)
+    damage_final = damage[-1, :, :, 0]
+    im2 = axes[1].imshow(damage_final.T, origin="lower", vmin=0, vmax=1, cmap="hot")
+    axes[1].set_title(f"Damage Field (Iteration {iteration})")
+    axes[1].set_xlabel("x")
+    axes[1].set_ylabel("y")
+    fig.colorbar(im2, ax=axes[1], label="Damage")
+    
+    # Stress-strain curve
+    axes[2].plot(np.r_[0.0, eps[:, 1]], np.r_[0.0, sig[:, 1]], 'b-o', linewidth=2, markersize=4)
+    axes[2].set_xlabel(r"$\epsilon_{yy}$")
+    axes[2].set_ylabel(r"$\sigma_{yy}$ (MPa)")
+    axes[2].set_title(f"Stress-Strain Response (Iteration {iteration})")
+    axes[2].grid(alpha=0.3)
+    
+    fig.savefig(out_dir / f"iteration_{iteration:03d}.png", dpi=100, bbox_inches='tight')
+    #plt.close(fig)
+    plt.show()
+
+
+def optimize(objective, rho, volume_fraction, max_iter, simulate, out_dir, move=0.1):
     """Projected gradient ascent with sensitivity filtering and backtracking."""
     value_and_grad = jax.jit(jax.value_and_grad(objective))
     forward = jax.jit(objective)
     kernel = build_filter_kernel((2, 2, 0))
     history = []
+
+    # Plot initial state
+    eps, sig, _, _, damage = simulate(jnp.asarray(rho))
+    eps, sig, damage = jax.device_get((eps, sig, damage))
+    plot_iteration_results(rho, eps, sig, damage, 0, out_dir)
 
     for iteration in range(max_iter):
         value, gradient = value_and_grad(jnp.asarray(rho))
@@ -161,6 +198,12 @@ def optimize(objective, rho, volume_fraction, max_iter, move=0.1):
         history.append(trial_value)
         print(f"iter {iteration + 1:3d} | work {trial_value:.6e} MPa"
               f" | volume {rho.mean():.6f} | max density change {change:.3e}")
+        
+        # Plot current iteration results
+        eps, sig, _, _, damage = simulate(jnp.asarray(rho))
+        eps, sig, damage = jax.device_get((eps, sig, damage))
+        plot_iteration_results(rho, eps, sig, damage, iteration + 1, out_dir)
+        
         if change < 1e-3:
             break
     return rho, np.asarray(history)
@@ -186,11 +229,11 @@ def check_gradient(objective, rho):
 def main():
     # Configuration parameters
     n = 20  # voxels per in-plane direction
-    nsteps = 100  # number of loading steps
-    max_strain = 0.05  # maximum strain
+    nsteps = 10  # number of loading steps
+    max_strain = 0.02  # maximum strain
     volume_fraction = 0.5  # target volume fraction (between 0 and 1)
     max_iter = 10  # maximum optimization iterations
-    out = Path("results/topology/fracture")  # output directory
+    out = Path("../results/topology/fracture")  # output directory
     enable_gradient_check = True  # whether to check gradient against finite differences
     verbose = 0  # whether to print solver convergence for every load step
 
@@ -206,14 +249,14 @@ def main():
           "and convergence before interpreting the result.")
     if enable_gradient_check:
         check_gradient(objective, rho0)
-    rho, history = optimize(objective, rho0, volume_fraction, max_iter)
+    
+    out.mkdir(parents=True, exist_ok=True)
+    rho, history = optimize(objective, rho0, volume_fraction, max_iter, simulate, out)
     eps, sig, _, _, damage = simulate(jnp.asarray(rho))
     eps, sig, damage = jax.device_get((eps, sig, damage))
-    out.mkdir(parents=True, exist_ok=True)
+    
     np.savez(out / "fracture_topology.npz", initial_density=rho0, density=rho,
              work_history=history, strain=eps, stress=sig, damage=damage)
-
-    import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(1, 3, figsize=(12, 4), layout="constrained")
     for ax, field, title in zip(axes[:2], (rho0, rho), ("Initial density", "Final density")):
