@@ -3,7 +3,7 @@ from jax import numpy as jnp
 import numpy as np
 import functools
 
-from jaxmaterials.solver.dfft import fftn3, ifftn3
+from jaxmaterials.solver.fourier import sharded_fft3, sharded_ifft3
 
 
 @functools.partial(
@@ -55,7 +55,8 @@ def solve(b_rhs, a, grid_spec, u_in=None, tol=1e-6, maxits=1000, verbose=0):
         chi_k, its, rel_difference = state[1:]
 
         # Compute new phase field with polarisation field
-        u_new = jnp.real(ifftn3(fftn3(chi_k) / (a_ref - laplacian)))
+        u_new = jnp.real(sharded_ifft3(sharded_fft3(chi_k, grid_spec) / (a_ref - laplacian), grid_spec))
+        #u_new = jnp.real(jnp.fft.ifftn(jnp.fft.fftn(chi_k) / (a_ref - laplacian)))
 
         # Update the polarisation field
         chi_new = b_rhs - (a - a_ref) * u_new
